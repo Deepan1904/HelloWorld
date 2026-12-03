@@ -1,0 +1,290 @@
+I need you to analyze an existing ESPP (Employee Stock Purchase Plan) application codebase and help me understand and implement a new business requirement called "Overlapping Offering Periods - Enrollment Processing".
+
+IMPORTANT INSTRUCTIONS:
+- Do NOT modify any files yet.
+- Do NOT generate implementation code immediately.
+- First understand the existing architecture, business logic, database entities, repositories, services, and inbound enrollment file processing flow.
+- Analyze the existing implementation and identify exactly where changes are required.
+- Do not assume table names, column names, API names, or business rules that you cannot verify in the codebase.
+- Reuse existing architecture and coding conventions wherever possible.
+- Clearly distinguish existing functionality from new requirements.
+- If any requirement is ambiguous, list it as an open question rather than inventing an answer.
+
+## 1. Business Background
+
+This is an ESPP application that supports employee enrollment into offering periods.
+
+An offering period has:
+- Offering Period ID
+- Offering Start Date
+- Offering End Date
+- Purchase Date (if applicable)
+- Company ID / Plan configuration association
+
+Currently, when an inbound enrollment file is processed, the application reads enrollment information, identifies the relevant offering period, and inserts enrollment records into the enrollment table.
+
+A new requirement introduces support for overlapping offering periods.
+
+A company can have multiple offering periods active at the same time. The system must decide which offering period(s) an employee should be enrolled in based on the company's overlap configuration.
+
+## 2. Three New Business Rules
+
+Assume these two offering periods:
+
+Offering Period 1:
+- Start: January 1, 2027
+- End: December 31, 2027
+
+Offering Period 2:
+- Start: July 1, 2027
+- End: June 30, 2028
+
+Both offering periods are active between July and December 2027.
+
+The company can configure one of three options:
+
+### Option A: Stay in Current Offering
+
+If an employee is already enrolled in Offering Period 1 and a new offering period starts:
+
+- Keep the employee in Offering Period 1.
+- Do not enroll the employee in Offering Period 2.
+- Expected result: Offering Period 1 only.
+
+### Option B: Also Join the New Offering
+
+- Keep the employee enrolled in Offering Period 1.
+- Additionally enroll the employee in Offering Period 2.
+- Expected result: Offering Period 1 and Offering Period 2.
+
+### Option C: Move to the Newest Offering
+
+- Move the employee to the newest offering period.
+- Do not keep the employee in the previous offering period for the new enrollment.
+- Expected result: Offering Period 2 only.
+
+IMPORTANT:
+The exact enum values, database fields, configuration structure, and behaviour for existing enrollments must be discovered from the codebase and confirmed with the team. Do not assume them.
+
+## 3. Scenario: Previous Offering Period Has Expired
+
+Example:
+
+- Offering Period 1 ends December 31, 2027.
+- Offering Period 2 is the next applicable offering.
+- An enrollment file arrives in January 2028.
+
+Expected business behaviour:
+- The expired offering period must not be selected as an active offering.
+- The participant should be enrolled in the next applicable offering period.
+- Do not incorrectly keep the participant in an expired offering merely because the overlap configuration says Stay in Current Offering.
+
+Analyze how the existing application identifies current, active, expired, and upcoming offering periods.
+
+Also investigate date boundaries, timezone handling, and whether start/end dates are inclusive.
+
+## 4. Ownership and Integration With Other Development Work
+
+There are three related areas of work:
+
+### Ketan's responsibility
+Ketan is developing the new Offering Structure configuration UI and related backend/database changes.
+
+The configuration includes:
+- Allow Overlapping Offerings
+- Offering Start Date
+- Offering End Date
+- Stay in Current Offering
+- Also Join the New Offering
+- Move to the Newest Offering
+
+Ketan is responsible for creating/saving the configuration and the associated database fields/tables and UI/API work.
+
+His DB script and exact field names may not yet be available.
+
+### My responsibility
+I am responsible for inbound enrollment file processing.
+
+My implementation should:
+1. Read the incoming enrollment file.
+2. Identify the relevant participant, company and offering information.
+3. Retrieve the applicable offering periods.
+4. Read the company's overlap configuration saved by Ketan.
+5. Apply the correct enrollment rule.
+6. Insert the correct enrollment record(s).
+
+### Gowtham's responsibility
+Gowtham is handling enrollment through the Award Choice API.
+
+His API flow may require the same business logic.
+
+Analyze whether the offering selection logic can be implemented as a reusable service so that both inbound file processing and Award Choice API can use the same logic.
+
+Do not change Gowtham's code as part of my implementation without explicit confirmation.
+
+## 5. First Task: Understand the Existing Codebase
+
+Explore the project and identify:
+
+1. Application architecture and module/package structure.
+2. Inbound enrollment file processing entry point.
+3. File parsing and validation logic.
+4. How Company ID is extracted.
+5. How Offering ID is extracted.
+6. Whether Offering ID comes from the inbound file or is derived from the database/configuration.
+7. Whether Offering ID has formats such as 123 or OFR0001.
+8. Whether Company ID is mandatory or optional in the inbound file.
+9. How the application identifies the employee/participant.
+10. Existing logic for finding the offering period.
+11. Existing enrollment entity/model.
+12. Enrollment table and related database entities.
+13. Repository queries used to retrieve offering periods.
+14. Existing transaction management and duplicate enrollment checks.
+15. Existing business validations and error handling.
+16. Existing logic for multiple enrollments or multiple offering periods, if any.
+
+Trace the actual execution flow from the inbound file entering the application until the enrollment record is persisted.
+
+For each step, provide:
+- File name
+- Class name
+- Method name
+- What the method does
+- Relevant code references/line numbers, where possible
+
+## 6. Second Task: Analyze the New Configuration Dependency
+
+Investigate the existing plan configuration and offering structure implementation.
+
+Find:
+- Existing offering configuration entities and tables.
+- Existing offering period entities and relationships.
+- How company and plan configurations are associated.
+- Whether an overlap configuration already exists partially.
+- Whether there are existing APIs to retrieve configuration.
+- Whether Ketan's new configuration can be consumed through an existing repository/service/API.
+
+Do not invent database fields.
+
+If Ketan's changes are not yet present in the current branch, clearly list what information is needed from him.
+
+## 7. Third Task: Analyze the Required Enrollment Algorithm
+
+Based on the existing codebase, propose an algorithm that:
+
+1. Identifies the company and applicable plan.
+2. Retrieves all relevant offering periods.
+3. Determines which periods are applicable based on the enrollment processing date and existing business rules.
+4. Identifies whether multiple offering periods overlap.
+5. Retrieves the company's overlap configuration.
+6. Selects the correct offering period(s).
+7. Creates the appropriate enrollment record(s).
+8. Applies existing validations and duplicate checks.
+9. Persists the records safely.
+
+Consider these scenarios:
+
+| Scenario | Expected behaviour |
+|---|---|
+| Only one active offering | Enroll in that offering |
+| Multiple active offerings + Stay Current | Current offering only |
+| Multiple active offerings + Also Join New | Current and new offerings |
+| Multiple active offerings + Move to Newest | Newest offering only |
+| Previous offering expired | Next applicable offering |
+| Overlapping offerings disabled | Follow existing non-overlap behaviour |
+| Missing company configuration | Identify existing/default behaviour; do not assume |
+| No applicable offering | Follow existing error/skip behaviour |
+| Duplicate enrollment | Prevent duplicate records using existing rules |
+
+Pay particular attention to the meaning of "current offering" and "newest offering". Verify whether the application identifies these using start dates, end dates, offering sequence, or another existing business concept.
+
+Also analyze whether the rules apply only to new enrollment processing or whether existing enrollments must be updated. Do not implement existing enrollment migrations unless explicitly required.
+
+## 8. Fourth Task: Identify the Exact Code Changes Required
+
+Prepare an implementation plan covering:
+
+- Which existing classes need modification.
+- Which new service/helper classes may be needed.
+- Whether repository methods need to be added.
+- Whether existing entities can be reused.
+- Whether new DTOs or enums are needed.
+- How Ketan's configuration will be consumed.
+- How enrollment records will be inserted for each option.
+- Whether file processing and Award Choice API can share the same business logic.
+- Transaction management and duplicate prevention.
+- Backward compatibility with existing enrollment processing.
+
+For every proposed change, explain WHY it is required.
+
+Do not unnecessarily refactor unrelated functionality.
+
+## 9. Fifth Task: Test Case Analysis
+
+Prepare detailed test cases for:
+
+1. Single active offering.
+2. Two overlapping offerings with Stay Current.
+3. Two overlapping offerings with Also Join New.
+4. Two overlapping offerings with Move to Newest.
+5. Enrollment after the previous offering expires.
+6. Enrollment exactly on the offering start date.
+7. Enrollment exactly on the offering end date.
+8. Three overlapping offering periods.
+9. Overlapping offerings disabled.
+10. Missing company configuration.
+11. Missing or invalid Offering ID.
+12. Multiple records for the same participant.
+13. Duplicate enrollment prevention.
+14. Different companies having different overlap configurations.
+15. Partial failures when multiple enrollment records need to be created.
+
+Identify expected database records for each test case.
+
+## 10. Expected Analysis Output
+
+Please structure your response in the following sections:
+
+A. Existing Application Architecture
+
+B. Current Inbound Enrollment File Processing Flow
+
+C. Existing Offering Period Identification Logic
+
+D. Existing Database Tables and Entity Relationships
+
+E. New Business Requirement Explained
+
+F. Ketan's Work and Its Dependency on My Work
+
+G. Exact Files and Methods That Need Changes
+
+H. Proposed Enrollment Processing Algorithm
+
+I. Recommended Reusable Service Design
+
+J. Test Scenarios and Expected Results
+
+K. Open Questions / Information Required From Ketan and Gowtham
+
+L. Step-by-Step Implementation Plan (Day 1, Day 2, Day 3)
+
+M. Risks, Edge Cases and Backward Compatibility
+
+## 11. Important Final Instructions
+
+At the end, provide:
+
+1. A simple explanation of the existing flow.
+2. A simple explanation of the new flow.
+3. A comparison of old versus new behaviour.
+4. The exact code locations where I should start working.
+5. Dependencies that must be completed by Ketan before implementation.
+6. A clear list of questions I should ask Ketan.
+7. A recommended implementation sequence.
+
+Do not modify any source files, SQL scripts, configuration files, or tests during this analysis phase.
+
+First analyze the codebase thoroughly. If information is missing, tell me exactly what is missing and why it is needed.
+
+Wait for my approval before implementing any code changes.
